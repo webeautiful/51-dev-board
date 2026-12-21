@@ -71,6 +71,11 @@ Disconnected!
 | 反向流动 | `led = (led << 1) \| (led >> 7);` 改成 `led = (led >> 1) \| (led << 7);` |
 | 两盏交替跳 | 初始值 `0xFE` 改成 `0xAA` |
 
+> **写延时函数的铁律**：循环变量必须加 `volatile`（如 `volatile unsigned char i, j;`）。
+> 否则 SDCC 会把空循环 `for(...);` 判定为「无副作用」并把 `delay()` 调用整个优化掉，
+> 结果是灯翻转快到肉眼看不清，看起来像「8 个灯全亮」。这个项目已经踩过一次坑，
+> 修法见提交 `c155c27`。
+
 ## 4. 常见问题排查
 
 | 现象 | 原因 / 处理 |
@@ -80,6 +85,7 @@ Disconnected!
 | `Waiting for MCU, please cycle power` 后失败 | 拨动系统电源开关关→开一次，或按复位键 S1 |
 | 握手失败但能读到型号 | 检查是否用了 `-P stc89a`；不要用老工具 stcflash |
 | 烧录成功但灯不亮 | 确认程序写的是 P1 口且低电平有效；调一下「液晶对比度调节」不影响 LED |
+| 烧录成功但 8 个灯全亮（看不出流动） | 延时循环被 SDCC 优化掉了：`delay()` 里的 `i/j` 必须声明为 `volatile`，然后重新 `make flash` |
 | 编译报找不到 `8051.h` | SDCC 未装好，执行 `brew install sdcc` |
 
 ## 5. 程序归档约定
