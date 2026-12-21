@@ -46,6 +46,7 @@ bash host/btc.sh                       # 电脑端抓价并持续刷新
 bash host/btc.sh --once                # 只发一次
 bash host/btc.sh --price 68421         # 网络不通时手动指定
 bash host/btc.sh --test 12345678       # 固定串测硬件
+bash host/btc.sh --diagnose            # 抓不到价时，逐个测试行情源网络
 ```
 
 > `btc.sh` 是启动器：它自动找到装了 `pyserial` 的 Python 再运行脚本，不用管终端里 `python3` 指向谁。

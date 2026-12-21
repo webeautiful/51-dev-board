@@ -173,6 +173,7 @@ bash host/btc.sh --once                # 只发一次
 bash host/btc.sh --currency cny        # 显示人民币
 bash host/btc.sh --price 68421         # 手动指定（网络不通时）
 bash host/btc.sh --test 12345678       # 固定串测硬件
+bash host/btc.sh --diagnose            # 抓不到价时，逐个测试 6 个行情源
 ```
 
 > 一律用 `bash host/btc.sh`，不要直接敲 `python3 host/btc_price.py`——本项目 pyserial 装在
@@ -186,6 +187,7 @@ bash host/btc.sh --test 12345678       # 固定串测硬件
 - 烧录用 9600，脚本也必须用 9600；价格 5 位数 + 小数点 + 2 位小数正好 8 字符。
 - **DTR 自动复位**：电脑端打开串口的瞬间，板子的自动下载电路会复位芯片，第一帧会丢。脚本 `send()` 里已置 `dtr/rts = False` 并等 0.4 秒再发；若刚烧完就发数据仍需稍等芯片跑起来。
 - **数码管全灭怎么查**：先用 `seg7_test.c`（不碰串口）确认极性；再用 `btc_price.c` 上电自检显示 `88888888`，能显示说明硬件对、问题在串口接收。已实测这条链路全部打通。
+- **抓不到价（"所有数据源均不可用"）**：先 `bash host/btc.sh --diagnose` 看每个源的具体报错。脚本内置 6 个源（火币/MEXC/Binance/Coinbase/OKX/CoinGecko），按境内可达性排序，任一通即可。只有 CoinGecko 支持 `--currency cny`（人民币价是它直接给的，其它源是 USDT≈USD）。全部不通时：检查网络/代理，或 `--price` 手动指定。加 `--verbose` 可在每次抓价时打印各源结果。
 
 ---
 
