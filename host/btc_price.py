@@ -23,13 +23,14 @@
       定位带 pyserial 的解释器（版本目录用通配符，Python 升级后仍有效）。
 
 依赖：pyserial（装到实际使用的那个 Python；本项目已装在 WorkBuddy Python 3.13.12）
-数据源：币搜网（国内可直连的网页源）排第一，后面是海外 JSON API 备用。
-        默认绕过系统代理（很多环境有失效代理变量会导致全部超时）；若你的网络必须走代理，加 --proxy。
-        网络不通时用 `bash host/btc.sh --diagnose` 逐个测试源，或 --price 手动指定。
+数据源：只用币搜网（fangyidian.com，国内可直连的网页源，USD/CNY 都有）。
+        海外交易所 API 在国内不可达，已移除。默认绕过系统代理（很多环境有失效代理
+        变量会导致全部超时）；若你的网络必须走代理，加 --proxy。
+        网络抖动导致单次抓价失败时，保留数码管当前显示并自动重试，不会退出程序。
+        排查用 `bash host/btc.sh --diagnose`，或 --price 手动指定。
 """
 
 import argparse
-import json
 import re
 import sys
 import time
@@ -54,95 +55,41 @@ def _get(url, timeout):
         return r.read().decode("utf-8", "ignore")
 
 
-# 数据源解析函数
-def _px_coingecko(d, cur):
-    return float(d["bitcoin"][cur])
-
-
-def _px_huobi(d, cur):
-    return float(d["tick"]["close"])
-
-
-def _px_price(d, cur):
-    return float(d["price"])
-
-
-def _px_coinbase(d, cur):
-    return float(d["data"]["amount"])
-
-
-def _px_okx(d, cur):
-    return float(d["data"][0]["last"])
-
-
-def _px_fangyidian(html, cur):
-    """币搜网 HTML 页面：从 <div class="latest-price"> 提取价格"""
-    m = re.search(r'class="latest-price"[^>]*>\s*[¥$]?\s*([\d,]+\.\d{2})', html)
-    if not m:
-        raise ValueError("页面未找到 latest-price 价格")
-    return float(m.group(1).replace(",", ""))
-
-
-# 数据源：(名称, URL, 解析函数, 支持法币, 类型)
-# 顺序：币搜网是国内可直连的网页源，排第一；后面是海外 JSON API 作为备用。
+# 唯一数据源：币搜网（国内可直连的网页源）。海外交易所 API 在国内不可达，已移除。
+# USD 页 /bt/btc，CNY 页 /bt/btc-cny；价格标记 <div class="latest-price">。
 FANGYIDIAN = "https://www.fangyidian.com/bt/btc{cur}"
-SOURCES = [
-    ("fangyidian", FANGYIDIAN, _px_fangyidian, ("usd", "cny"), "html"),
-    ("huobi",     "https://api.huobi.pro/market/detail/merged?symbol=btcusdt",  _px_huobi,     ("usd",), "json"),
-    ("mexc",      "https://api.mexc.com/api/v3/ticker/price?symbol=BTCUSDT",    _px_price,     ("usd",), "json"),
-    ("binance",   "https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT", _px_price,     ("usd",), "json"),
-    ("coinbase",  "https://api.coinbase.com/v2/prices/BTC-USD/spot",            _px_coinbase,  ("usd",), "json"),
-    ("coingecko", "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd,cny", _px_coingecko, ("usd", "cny"), "json"),
-]
-
-
-def _try_source(entry, currency, timeout):
-    """尝试单个源，返回 (价格float 或 None, 状态说明字符串)"""
-    name, url_tpl, parse, supported, kind = entry
-    cur = currency.lower()
-    if cur not in supported:
-        return None, f"{name}: 不支持 {currency}（跳过）"
-    try:
-        # 币搜网按币种用不同页面：usd→/bt/btc，cny→/bt/btc-cny
-        if name == "fangyidian":
-            url = FANGYIDIAN.format(cur="" if cur == "usd" else f"-{cur}")
-        else:
-            url = url_tpl
-        raw = _get(url, timeout)
-        data = raw if kind == "html" else json.loads(raw)
-        return float(parse(data, cur)), f"{name}: OK"
-    except Exception as e:
-        return None, f"{name}: {type(e).__name__}: {str(e)[:70]}"
+_PRICE_RE = r'class="latest-price"[^>]*>\s*[¥$]?\s*([\d,]+\.\d{2})'
 
 
 def fetch_price(currency="usd", timeout=8, verbose=False):
-    """依次尝试各数据源，返回 (价格, 来源名, 诊断记录列表)；全失败价格返回 None"""
-    log = []
-    for entry in SOURCES:
-        price, status = _try_source(entry, currency, timeout)
-        log.append(status)
-        if verbose:
-            print(f"  {status}", file=sys.stderr)
-        if price is not None:
-            return price, entry[0], log
-    return None, None, log
+    """从币搜网抓价格，返回 (价格float 或 None, 状态说明字符串)。
+
+    不抛异常：网络抖动时由调用方决定重试还是退出。
+    """
+    cur = currency.lower()
+    url = FANGYIDIAN.format(cur="" if cur == "usd" else f"-{cur}")
+    if verbose:
+        print(f"  请求 {url}", file=sys.stderr)
+    try:
+        html = _get(url, timeout)
+        m = re.search(_PRICE_RE, html)
+        if not m:
+            raise ValueError("页面未找到 latest-price 价格")
+        return float(m.group(1).replace(",", "")), "fangyidian: OK"
+    except Exception as e:
+        return None, f"fangyidian: {type(e).__name__}: {str(e)[:70]}"
 
 
 def diagnose():
-    """逐个测试所有源的网络连通性，打印结果，不发串口"""
-    print("逐个测试行情源网络连通性（USD，已绕过失效代理）：")
-    ok = 0
-    for entry in SOURCES:
-        price, status = _try_source(entry, "usd", timeout=8)
-        if price is not None:
-            ok += 1
-            print(f"  [OK]   {status}  → ${price:,.2f}")
-        else:
-            print(f"  [FAIL] {status}")
-    print(f"\n{ok}/{len(SOURCES)} 个源可用。")
-    if ok == 0:
-        print("全部不通：检查网络；若必须用代理，加 --proxy；或 --price 手动指定。")
-    return ok
+    """测试币搜网连通性，不发串口"""
+    print("测试币搜网连通性（USD，已绕过失效代理）：")
+    price, status = fetch_price("usd", timeout=8)
+    if price is not None:
+        print(f"  [OK]   {status}  → ${price:,.2f}")
+        return 1
+    print(f"  [FAIL] {status}")
+    print("不通：检查网络；若必须用代理，加 --proxy；或 --price 手动指定。")
+    return 0
 
 
 def format_for_display(price):
@@ -196,8 +143,8 @@ def main():
     ap.add_argument("--once", action="store_true", help="只发一次就退出")
     ap.add_argument("--price", type=float, help="手动指定价格，跳过网络")
     ap.add_argument("--test", metavar="TEXT", help="发送固定字符串测试硬件，如 12345678")
-    ap.add_argument("--diagnose", action="store_true", help="逐个测试行情源网络连通性（不发串口）")
-    ap.add_argument("--verbose", action="store_true", help="打印每个源的尝试结果")
+    ap.add_argument("--diagnose", action="store_true", help="测试币搜网连通性（不发串口）")
+    ap.add_argument("--verbose", action="store_true", help="打印每次请求的 URL")
     ap.add_argument("--proxy", action="store_true", help="使用系统代理（默认绕过；仅在需要代理的网络才加）")
     args = ap.parse_args()
 
@@ -240,17 +187,18 @@ def main():
 
     try:
         while True:
-            price, src, log = fetch_price(args.currency, verbose=args.verbose)
+            price, status = fetch_price(args.currency, verbose=args.verbose)
             if price is None:
-                print("所有数据源均不可用，各源结果：", file=sys.stderr)
-                for line in log:
-                    print(f"  - {line}", file=sys.stderr)
-                print("网络诊断: bash host/btc.sh --diagnose ；或用 --price 手动指定", file=sys.stderr)
-                return 1
+                # 网络抖动是常态：保留数码管当前价格，下一周期自动重试，不退出程序
+                print(f"[{time.strftime('%H:%M:%S')}] 抓价失败（{status}），保留当前显示，{args.interval:g}s 后重试", file=sys.stderr)
+                if args.once:
+                    return 1
+                time.sleep(args.interval)
+                continue
             text = format_for_display(price)
             try:
                 write_text(ser, text)
-                print(f"[{time.strftime('%H:%M:%S')}] {symbol}{price:,.2f}  →  数码管: {text}  (源: {src})")
+                print(f"[{time.strftime('%H:%M:%S')}] {symbol}{price:,.2f}  →  数码管: {text}  ({status})")
             except Exception as e:
                 print(f"串口发送失败: {e}", file=sys.stderr)
                 return 1

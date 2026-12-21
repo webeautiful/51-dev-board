@@ -170,7 +170,7 @@ DS18B20 测温 + 液晶显示 + 超过阈值蜂鸣器报警。
 **架构**：
 
 ```
-币搜网（国内源）/ 海外 API 备用
+币搜网 fangyidian.com（国内可直连，唯一数据源）
         ↓ Python 抓价（host/btc_price.py）
 USB 串口 9600 发 ASCII，如 "68421.35\n"
         ↓ UART 中断接收
@@ -191,7 +191,7 @@ bash host/btc.sh --once                # 只发一次
 bash host/btc.sh --currency cny        # 显示人民币
 bash host/btc.sh --price 68421         # 手动指定（网络不通时）
 bash host/btc.sh --test 12345678       # 固定串测硬件
-bash host/btc.sh --diagnose            # 抓不到价时，逐个测试行情源
+bash host/btc.sh --diagnose            # 抓不到价时，测试币搜网连通性
 bash host/btc.sh --proxy               # 仅当你的网络必须走代理时才加
 ```
 
@@ -210,10 +210,9 @@ bash host/btc.sh --proxy               # 仅当你的网络必须走代理时才
 - **DTR 自动复位**：电脑端打开串口的瞬间，板子的自动下载电路会复位芯片，第一帧会丢。脚本 `open_serial()` 里已置 `dtr/rts = False` 并等 0.4 秒再发。
 - **刷新时闪 `88888888`**：根因是每轮刷新都重新 `open()` 串口 → 每轮触发一次 DTR 复位 → 固件重新初始化 `disp[]` 为上电自检值 `88888888`。现已改为持续刷新期间**串口只打开一次**，循环内只 `write_text()` 复用同一连接（不碰 DTR/RTS），自检只在真正上电/复位时出现一次。若手动重启脚本，仍会看到一次自检，属正常现象。
 - **数码管全灭怎么查**：先用 `seg7_test.c`（不碰串口）确认极性；再用 `btc_price.c` 上电自检显示 `88888888`，能显示说明硬件对、问题在串口接收。已实测这条链路全部打通。
-- **抓不到价（"所有数据源均不可用"）**：先 `bash host/btc.sh --diagnose` 看每个源的具体报错。
-  - 首选**币搜网** `fangyidian.com`（国内网页源，USD/CNY 都有，已实测可直连）；其余海外 API 作备用。
+- **网络抖动导致单次抓价失败**：只保留**币搜网** `fangyidian.com` 一个源（海外交易所 API 在国内不可达，已删除相关代码）。偶发的 `Connection refused` / 超时属正常抖动，脚本会打印失败原因、**保留数码管当前价格并在下个周期自动重试**，不再像以前那样直接退出。诊断用 `bash host/btc.sh --diagnose`。
   - **代理坑**：很多环境有失效的代理变量（如 `HTTP_PROXY=127.0.0.1:xxxx`），urllib 默认会读它导致全部超时。脚本默认**绕过系统代理**；若你的网络确实需要代理才加 `--proxy`。判断是否代理问题：`curl --noproxy '*' https://www.baidu.com` 能通但脚本超时，就是代理的锅。
-  - 全部不通时用 `--price` 手动指定；加 `--verbose` 可在每次抓价时打印各源结果。
+  - 长时间不通时用 `--price` 手动指定；加 `--verbose` 可打印每次请求的 URL。
 
 ---
 
