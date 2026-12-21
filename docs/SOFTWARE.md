@@ -10,7 +10,7 @@
 | 1 | macOS 内置 CH340 驱动 | `AppleUSBCHCOM` | 让系统识别 USB 串口            | 必需，系统自带     |
 | 2 | Homebrew          | 已安装             | 安装 SDCC 的包管理器           | 仅装 SDCC 时需要 |
 | 3 | SDCC              | 4.6.0           | 8051 C 编译器（.c → .ihx）   | 写 C 程序时必需   |
-| 4 | pyserial          | 3.5             | Python 串口库，stcgal 的底层依赖 | 必需          |
+| 4 | pyserial          | 3.5             | Python 串口库：stcgal 底层依赖 + `host/btc_price.py` 发价格到板子 | 必需 |
 | 5 | stcgal            | 1.10            | STC 单片机 ISP 烧录工具        | 必需          |
 | 6 | Xcode Command Line Tools | 随系统安装 | 提供 `make`（统一构建/清理）与 `git`（版本管理） | 必需        |
 

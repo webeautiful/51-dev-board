@@ -2,7 +2,7 @@
 
 清翔电子 STC89C52RC 开发板的学习与实验项目。目标是让任何人（包括 AI Agent）拿到这块板子后，能在几分钟内接手并继续实验。
 
-**状态**：2026-12-21，第一个流水灯程序已编译、烧录、目视验证通过。
+**状态**：2026-12-21，流水灯、节奏音乐灯已验证；比特币价格显示器（串口 + 数码管动态扫描）已实现。
 
 ## 目录结构
 
@@ -16,9 +16,12 @@
 │   ├── HARDWARE.md           # 硬件环境关键信息（换电脑必读）
 │   ├── SOFTWARE.md           # 软件清单 + 安装/卸载步骤
 │   └── FLASHING.md           # 烧录流程 + 排查手册
-└── firmware/                 # 源码目录（固件由 make build 现场生成）
-    ├── led_blink.c           # 流水灯源码（已验证）
-    └── led_music.c           # 节奏音乐灯（鼓点/音阶/蹦迪三模式）
+├── firmware/                 # 源码目录（固件由 make build 现场生成）
+│   ├── led_blink.c           # 流水灯源码（已验证）
+│   ├── led_music.c           # 节奏音乐灯（鼓点/音阶/蹦迪三模式）
+│   └── btc_price.c           # 比特币价格显示（串口收 + 数码管扫描）
+└── host/                     # 电脑端脚本（在 Mac 上运行，非烧录固件）
+    └── btc_price.py          # 抓 BTC 价格 → 串口发给板子
 ```
 
 > `firmware/` 里只保留 `.c` 源码。`.ihx` 固件和 SDCC 中间文件都属于编译产物，
@@ -34,7 +37,16 @@
 
 ## 接下来玩什么
 
-见 **`docs/ROADMAP.md`**：从流水灯变体、蜂鸣器、按键，到数码管、液晶、串口，再到时钟/温度/I2C 传感器和综合项目，共 16 个实验，按难度分五个阶段，每个都标注了难度、知识点、前置实验和待确认的引脚。
+见 **`docs/ROADMAP.md`**：从流水灯变体、蜂鸣器、按键，到数码管、液晶、串口，再到时钟/温度/I2C 传感器和综合项目，共 16 个实验（+ 1 个加餐），按难度分五个阶段，每个都标注了难度、知识点、前置实验和待确认的引脚。
+
+**比特币价格显示器**（实验 16，已做）用法：
+```bash
+make flash TARGET=btc_price                 # 先烧固件到板子
+python3 host/btc_price.py                    # 电脑端抓价并持续刷新
+python3 host/btc_price.py --once             # 只发一次
+python3 host/btc_price.py --price 68421      # 网络不通时手动指定
+python3 host/btc_price.py --test 12345678    # 固定串测硬件
+```
 
 ## 一句话速查
 
@@ -102,12 +114,16 @@ onboard:
   led_colors: "LED1-8 = 红黄绿蓝红黄绿蓝 (从左到右, user-confirmed)"
   led_color_note: "颜色硬件固定, 程序只控制亮灭; LED编号与P1口位对应未逐一验证"
   lcd1602: "data P0, control P2"
-  serial: "P3.0/P3.1 via CH340"
-  keypad_4x4: "P3 (need schematic)"
+  lcd12864: "20P header below LCD1602 (revealed after removing LCD)"
+  seg7: "8-digit common-cathode, data P0, DU=P2.6 (segment), WE=P2.7 (digit)"
+  serial: "P3.0/P3.1 via CH340, 9600-8-N-1"
+  keypad_4x4: "S6-S21 (need schematic for P3 mapping)"
+  wireless_header: "4P near RTC module"
   rtc: "DS1302 + coin cell"
-  eeprom: "24C02 (inferred)"
-  ad_da: "PCF8591-like (inferred)"
+  eeprom: "24C02"
+  ad_da: "PCF8591 (silk-screen confirmed)"
   buzzer: "BUZ1"
+  ir_receiver: "top-right corner (silk IRLED)"
 ```
 
 ## 实验记录
@@ -115,7 +131,8 @@ onboard:
 | 日期 | 实验 | 状态 |
 | --- | --- | --- |
 | 2026-12-21 | P1 口 8 位流水灯（C 语言，`led_blink.c`） | 编译、烧录、目视验证通过 |
-| 2026-12-21 | 实验 1 · 节奏音乐灯（`led_music.c`，鼓点/音阶/蹦迪） | 编译、烧录通过，待目视确认 |
+| 2026-12-21 | 实验 1 · 节奏音乐灯（`led_music.c`，鼓点/音阶/蹦迪） | 编译、烧录通过，用户目视确认正常 |
+| 2026-12-21 | 实验 16 · 比特币价格显示器（`btc_price.c` + `host/btc_price.py`） | 编译、烧录通过，串口协议与格式化已测，待目视确认数码管 |
 
 完整实验顺序见 `docs/ROADMAP.md`。每完成一个实验，在这里追加一行记录。
 
