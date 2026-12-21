@@ -12,6 +12,7 @@
 ├── Makefile                  # 统一入口：build / flash / clean
 ├── .gitignore                # 排除编译产物，只跟踪源码与文档
 ├── docs/
+│   ├── ROADMAP.md            # 实验路线图：接下来玩什么（从这里开始）
 │   ├── HARDWARE.md           # 硬件环境关键信息（换电脑必读）
 │   ├── SOFTWARE.md           # 软件清单 + 安装/卸载步骤
 │   └── FLASHING.md           # 烧录流程 + 排查手册
@@ -28,7 +29,11 @@
 2. 按 `docs/SOFTWARE.md` 安装 SDCC、pyserial、stcgal。
 3. 执行 `make flash PORT=/dev/cu.xxxx`（端口用第 1 步查到的名字）；它会自动编译再烧录。
 4. 观察板子左侧的 8 位流水灯是否依次点亮。
-5. 灯跑起来后，读 `firmware/led_blink.c` 和 `docs/FLASHING.md` 的改动示例，开始自己的实验。
+5. 灯跑起来后，打开 `docs/ROADMAP.md`，按里面的顺序一个个往下玩。
+
+## 接下来玩什么
+
+见 **`docs/ROADMAP.md`**：从流水灯变体、蜂鸣器、按键，到数码管、液晶、串口，再到时钟/温度/I2C 传感器和综合项目，共 16 个实验，按难度分五个阶段，每个都标注了难度、知识点、前置实验和待确认的引脚。
 
 ## 一句话速查
 
@@ -109,6 +114,8 @@ onboard:
 | 日期 | 实验 | 状态 |
 | --- | --- | --- |
 | 2026-12-21 | P1 口 8 位流水灯（C 语言，`led_blink.c`） | 编译、烧录、目视验证通过 |
+
+完整实验顺序见 `docs/ROADMAP.md`。每完成一个实验，在这里追加一行记录。
 
 ## 安全须知
 
