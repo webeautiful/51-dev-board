@@ -1,9 +1,11 @@
 #include <8051.h>
 
-/* 简单延时：在 11.0592MHz、12T 模式下约 0.1 秒 */
+/* 简单延时：在 11.088MHz、12T 模式下约 0.1 秒。
+   必须用 volatile：否则 SDCC 会把空循环当成「无副作用」直接优化掉，
+   导致 delay() 调用消失、流水灯快到看起来像全亮。 */
 void delay(void)
 {
-    unsigned char i, j;
+    volatile unsigned char i, j;
     for (i = 200; i > 0; i--)
         for (j = 250; j > 0; j--)
             ;
