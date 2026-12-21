@@ -1,0 +1,116 @@
+# 51 单片机开发板项目
+
+清翔电子 STC89C52RC 开发板的学习与实验项目。目标是让任何人（包括 AI Agent）拿到这块板子后，能在几分钟内接手并继续实验。
+
+**状态**：2026-12-21，第一个流水灯程序已编译、烧录、目视验证通过。
+
+## 目录结构
+
+```
+51-dev-board/                   # 已初始化 Git 仓库
+├── README.md                 # 本文件：总览与快速开始
+├── Makefile                  # 统一入口：build / flash / clean
+├── .gitignore                # 排除编译产物，只跟踪源码与文档
+├── docs/
+│   ├── HARDWARE.md           # 硬件环境关键信息（换电脑必读）
+│   ├── SOFTWARE.md           # 软件清单 + 安装/卸载步骤
+│   └── FLASHING.md           # 烧录流程 + 排查手册
+└── firmware/                 # 源码目录（固件由 make build 现场生成）
+    └── led_blink.c           # 流水灯源码（已验证）
+```
+
+> `firmware/` 里只保留 `.c` 源码。`.ihx` 固件和 SDCC 中间文件都属于编译产物，
+> 被 `.gitignore` 排除、不入库；需要时用 `make build` 重新生成，`make clean` 一键清理。
+
+## 快速开始（换电脑接手 5 步）
+
+1. 插上 USB 线，执行 `ls /dev/cu.*`，记下 `cu.usbserial-*` 节点名。
+2. 按 `docs/SOFTWARE.md` 安装 SDCC、pyserial、stcgal。
+3. 执行 `make flash PORT=/dev/cu.xxxx`（端口用第 1 步查到的名字）；它会自动编译再烧录。
+4. 观察板子左侧的 8 位流水灯是否依次点亮。
+5. 灯跑起来后，读 `firmware/led_blink.c` 和 `docs/FLASHING.md` 的改动示例，开始自己的实验。
+
+## 一句话速查
+
+```bash
+make build                               # 编译：源码 → .ihx
+make flash PORT=/dev/cu.usbserial-21120  # 编译并烧录（默认串口就是它，可省略 PORT）
+make clean                               # 一键清理全部编译产物，只留源码
+make help                                # 查看所有命令
+```
+
+## Git 版本管理
+
+项目根目录已初始化 Git 仓库，只跟踪源码与文档，编译产物自动排除：
+
+```bash
+git status                       # 查看改动
+git add . && git commit -m "说明"  # 提交（.ihx / 中间文件不会被加入）
+make clean                       # 清理编译产物，保持仓库干净
+```
+
+> 若提交时报 `Author identity unknown`，执行
+> `git config user.name "你的名字"` 和 `git config user.email "你的邮箱"`（加 `--local` 则只对本仓库生效）。
+
+## 给 AI Agent 的结构化上下文
+
+```yaml
+board:
+  vendor: "清翔电子 / Qing Xiang Electronics"
+  mcu: "STC89C52RC"
+  package: "DIP-40"
+  flash_kb: 8
+  eeprom_kb: 6
+  frequency_mhz: 11.088
+  bsl_version: "7.2.5C"
+  mcu_id: "f05116537bcca"
+
+usb_serial:
+  bridge: "WCH CH340/CH341"
+  vid_pid: "0x1A86 / 0x7523"
+  port_2026_12_21: "/dev/cu.usbserial-21120"
+  port_note: "后缀随电脑/USB口变化，每次用 ls /dev/cu.* 重新确认"
+  macos_driver: "com.apple.DriverKit.AppleUSBCHCOM (built-in)"
+
+toolchain:
+  compiler: "sdcc 4.6.0 (brew install sdcc)"
+  flasher: "stcgal 1.10 (pip install --user stcgal)"
+  required_protocol: "-P stc89a"
+  avoid: ["stcflash (握手失败)", "stcgal -a (参数 bug)"]
+
+flashing:
+  compile: "make build TARGET=<name>"
+  burn: "make flash TARGET=<name> PORT=<PORT>"
+  clean: "make clean"
+  note: "Makefile 封装了 sdcc + stcgal，优先用它；换电脑后 PORT 必改"
+  auto_reset: true
+  manual_reset: "拨动系统电源开关 关→开，或按 S1"
+
+repo:
+  initialized: true
+  tracked: ["*.md", "Makefile", ".gitignore", "firmware/*.c"]
+  ignored: ["*.ihx", "*.hex", "*.bin", "SDCC 中间文件", ".DS_Store"]
+
+onboard:
+  leds: "P1, active-low (verified)"
+  lcd1602: "data P0, control P2"
+  serial: "P3.0/P3.1 via CH340"
+  keypad_4x4: "P3 (need schematic)"
+  rtc: "DS1302 + coin cell"
+  eeprom: "24C02 (inferred)"
+  ad_da: "PCF8591-like (inferred)"
+  buzzer: "BUZ1"
+```
+
+## 实验记录
+
+| 日期 | 实验 | 状态 |
+| --- | --- | --- |
+| 2026-12-21 | P1 口 8 位流水灯（C 语言，`led_blink.c`） | 编译、烧录、目视验证通过 |
+
+## 安全须知
+
+1. 初期只用 USB 供电，不接外部 DC 电源。
+2. 不随意短接排针，尤其电源与 IO。
+3. 烧录会覆盖 Flash 用户程序，但默认保留 EEPROM 数据。
+4. 主控为 DIP 封装，可直接更换同型号芯片。
