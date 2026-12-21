@@ -40,7 +40,8 @@ static const uint8_t wei_table[8] = {
     0xFE, 0xFD, 0xFB, 0xF7, 0xEF, 0xDF, 0xBF, 0x7F
 };
 
-volatile uint8_t disp[8] = {0, 0, 0, 0, 0, 0, 0, 0}; /* 显示缓冲，存段码 */
+/* 显示缓冲，存段码；上电先显示 88888888 自检，确认极性与硬件正常 */
+volatile uint8_t disp[8] = {0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F};
 volatile uint8_t rx_buf[16];                          /* 串口接收缓冲 */
 volatile uint8_t rx_len = 0;
 volatile uint8_t rx_done = 0;

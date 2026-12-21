@@ -82,6 +82,12 @@ def format_for_display(price):
 def send(port, text):
     import serial  # 延迟导入：--test 之外的模式才需要
     with serial.Serial(port, 9600, timeout=1) as ser:
+        # 板子的自动下载电路会在串口 DTR 变化时复位芯片；
+        # 打开后等芯片重新跑起来再发，否则第一帧会丢失
+        ser.dtr = False
+        ser.rts = False
+        time.sleep(0.4)
+        ser.reset_input_buffer()
         ser.write((text + "\n").encode("ascii"))
 
 
