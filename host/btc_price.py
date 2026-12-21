@@ -157,16 +157,35 @@ def format_for_display(price):
     return s[:8]
 
 
-def send(port, text):
-    import serial  # 延迟导入：--test 之外的模式才需要
-    with serial.Serial(port, 9600, timeout=1) as ser:
-        # 板子的自动下载电路会在串口 DTR 变化时复位芯片；
-        # 打开后等芯片重新跑起来再发，否则第一帧会丢失
-        ser.dtr = False
-        ser.rts = False
-        time.sleep(0.4)
-        ser.reset_input_buffer()
-        ser.write((text + "\n").encode("ascii"))
+def open_serial(port):
+    """打开串口一次并等自动下载电路的复位完成。
+
+    关键：这块板的自动下载电路在 DTR 变化时复位芯片。持续刷新时若每轮都
+    重新 open()，芯片就会每轮重启一次，数码管闪回上电自检的 88888888。
+    所以持续刷新模式下本函数只调用一次，之后各轮只往同一个连接里写数据。
+    """
+    import serial  # 延迟导入：只有真正要用串口的模式才需要
+    ser = serial.Serial(port, 9600, timeout=1)
+    ser.dtr = False
+    ser.rts = False
+    time.sleep(0.4)  # 等芯片被复位后重新跑起来，否则第一帧会丢
+    ser.reset_input_buffer()
+    return ser
+
+
+def write_text(ser, text):
+    """在已打开的串口上发一帧；不碰 DTR/RTS，所以不会复位芯片。"""
+    ser.write((text + "\n").encode("ascii"))
+    ser.flush()
+
+
+def send_once(port, text):
+    """单次发送（--test / --price）：开 → 发 → 关。"""
+    ser = open_serial(port)
+    try:
+        write_text(ser, text)
+    finally:
+        ser.close()
 
 
 def main():
@@ -193,7 +212,7 @@ def main():
     # 硬件测试模式
     if args.test:
         try:
-            send(args.port, args.test)
+            send_once(args.port, args.test)
             print(f"已发送测试串: {args.test}")
             return 0
         except Exception as e:
@@ -204,15 +223,21 @@ def main():
     if args.price is not None:
         text = format_for_display(args.price)
         try:
-            send(args.port, text)
+            send_once(args.port, text)
             print(f"已发送手动价格: {text}")
             return 0
         except Exception as e:
             print(f"串口发送失败: {e}", file=sys.stderr)
             return 1
 
-    # 实时抓取模式
+    # 实时抓取模式：串口只打开一次，刷新循环只往同一连接写数据
     symbol = "¥" if args.currency == "cny" else "$"
+    try:
+        ser = open_serial(args.port)
+    except Exception as e:
+        print(f"串口打开失败: {e}", file=sys.stderr)
+        return 1
+
     try:
         while True:
             price, src, log = fetch_price(args.currency, verbose=args.verbose)
@@ -224,7 +249,7 @@ def main():
                 return 1
             text = format_for_display(price)
             try:
-                send(args.port, text)
+                write_text(ser, text)
                 print(f"[{time.strftime('%H:%M:%S')}] {symbol}{price:,.2f}  →  数码管: {text}  (源: {src})")
             except Exception as e:
                 print(f"串口发送失败: {e}", file=sys.stderr)
@@ -235,6 +260,8 @@ def main():
     except KeyboardInterrupt:
         print("\n已停止")
         return 0
+    finally:
+        ser.close()
 
 
 if __name__ == "__main__":
