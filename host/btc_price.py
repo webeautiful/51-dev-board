@@ -23,20 +23,38 @@
       定位带 pyserial 的解释器（版本目录用通配符，Python 升级后仍有效）。
 
 依赖：pyserial（装到实际使用的那个 Python；本项目已装在 WorkBuddy Python 3.13.12）
-数据源：多个公开 API 依次尝试，任一成功即用。火币/MEXC 境内通常可达，排在前面。
+数据源：币搜网（国内可直连的网页源）排第一，后面是海外 JSON API 备用。
+        默认绕过系统代理（很多环境有失效代理变量会导致全部超时）；若你的网络必须走代理，加 --proxy。
         网络不通时用 `bash host/btc.sh --diagnose` 逐个测试源，或 --price 手动指定。
 """
 
 import argparse
 import json
+import re
 import sys
 import time
 import urllib.request
 
 DEFAULT_PORT = "/dev/cu.usbserial-21120"
 
-# 数据源：(名称, URL, 从响应 JSON 里取价格的函数, 支持的法币)
-# 顺序按境内可达性排：火币/MEXC 通常能直连，放前面；CoinGecko 唯一支持 CNY。
+# 是否走系统代理：默认否。很多环境有失效的代理变量（如 127.0.0.1:xxxx），
+# urllib 默认会读它导致所有请求超时；国内源直连即可，不需要代理。
+USE_PROXY = False
+
+
+def _opener():
+    if USE_PROXY:
+        return urllib.request.build_opener()
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def _get(url, timeout):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with _opener().open(req, timeout=timeout) as r:
+        return r.read().decode("utf-8", "ignore")
+
+
+# 数据源解析函数
 def _px_coingecko(d, cur):
     return float(d["bitcoin"][cur])
 
@@ -57,26 +75,41 @@ def _px_okx(d, cur):
     return float(d["data"][0]["last"])
 
 
+def _px_fangyidian(html, cur):
+    """币搜网 HTML 页面：从 <div class="latest-price"> 提取价格"""
+    m = re.search(r'class="latest-price"[^>]*>\s*[¥$]?\s*([\d,]+\.\d{2})', html)
+    if not m:
+        raise ValueError("页面未找到 latest-price 价格")
+    return float(m.group(1).replace(",", ""))
+
+
+# 数据源：(名称, URL, 解析函数, 支持法币, 类型)
+# 顺序：币搜网是国内可直连的网页源，排第一；后面是海外 JSON API 作为备用。
+FANGYIDIAN = "https://www.fangyidian.com/bt/btc{cur}"
 SOURCES = [
-    ("huobi",     "https://api.huobi.pro/market/detail/merged?symbol=btcusdt",            _px_huobi,     ("usd",)),
-    ("mexc",      "https://api.mexc.com/api/v3/ticker/price?symbol=BTCUSDT",              _px_price,     ("usd",)),
-    ("binance",   "https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT",           _px_price,     ("usd",)),
-    ("coinbase",  "https://api.coinbase.com/v2/prices/BTC-USD/spot",                      _px_coinbase,  ("usd",)),
-    ("okx",       "https://www.okx.com/api/v5/market/ticker?instId=BTC-USDT",             _px_okx,       ("usd",)),
-    ("coingecko", "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd,cny", _px_coingecko, ("usd", "cny")),
+    ("fangyidian", FANGYIDIAN, _px_fangyidian, ("usd", "cny"), "html"),
+    ("huobi",     "https://api.huobi.pro/market/detail/merged?symbol=btcusdt",  _px_huobi,     ("usd",), "json"),
+    ("mexc",      "https://api.mexc.com/api/v3/ticker/price?symbol=BTCUSDT",    _px_price,     ("usd",), "json"),
+    ("binance",   "https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT", _px_price,     ("usd",), "json"),
+    ("coinbase",  "https://api.coinbase.com/v2/prices/BTC-USD/spot",            _px_coinbase,  ("usd",), "json"),
+    ("coingecko", "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd,cny", _px_coingecko, ("usd", "cny"), "json"),
 ]
 
 
 def _try_source(entry, currency, timeout):
     """尝试单个源，返回 (价格float 或 None, 状态说明字符串)"""
-    name, url, parse, supported = entry
+    name, url_tpl, parse, supported, kind = entry
     cur = currency.lower()
     if cur not in supported:
         return None, f"{name}: 不支持 {currency}（跳过）"
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            data = json.loads(r.read().decode("utf-8"))
+        # 币搜网按币种用不同页面：usd→/bt/btc，cny→/bt/btc-cny
+        if name == "fangyidian":
+            url = FANGYIDIAN.format(cur="" if cur == "usd" else f"-{cur}")
+        else:
+            url = url_tpl
+        raw = _get(url, timeout)
+        data = raw if kind == "html" else json.loads(raw)
         return float(parse(data, cur)), f"{name}: OK"
     except Exception as e:
         return None, f"{name}: {type(e).__name__}: {str(e)[:70]}"
@@ -97,7 +130,7 @@ def fetch_price(currency="usd", timeout=8, verbose=False):
 
 def diagnose():
     """逐个测试所有源的网络连通性，打印结果，不发串口"""
-    print("逐个测试行情源网络连通性（USD）：")
+    print("逐个测试行情源网络连通性（USD，已绕过失效代理）：")
     ok = 0
     for entry in SOURCES:
         price, status = _try_source(entry, "usd", timeout=8)
@@ -108,7 +141,7 @@ def diagnose():
             print(f"  [FAIL] {status}")
     print(f"\n{ok}/{len(SOURCES)} 个源可用。")
     if ok == 0:
-        print("全部不通：检查网络/代理，或用 --price 手动指定。")
+        print("全部不通：检查网络；若必须用代理，加 --proxy；或 --price 手动指定。")
     return ok
 
 
@@ -146,7 +179,11 @@ def main():
     ap.add_argument("--test", metavar="TEXT", help="发送固定字符串测试硬件，如 12345678")
     ap.add_argument("--diagnose", action="store_true", help="逐个测试行情源网络连通性（不发串口）")
     ap.add_argument("--verbose", action="store_true", help="打印每个源的尝试结果")
+    ap.add_argument("--proxy", action="store_true", help="使用系统代理（默认绕过；仅在需要代理的网络才加）")
     args = ap.parse_args()
+
+    global USE_PROXY
+    USE_PROXY = args.proxy
 
     # 网络诊断模式
     if args.diagnose:
