@@ -2,23 +2,27 @@
 """
 抓比特币价格 → 通过 USB 串口发给 51 开发板的数码管显示
 
-用法：
+用法（用 btc.sh 启动器，自动找装了 pyserial 的 Python）：
     # 抓实时价格并持续刷新（每 5 秒一次）
-    python3 host/btc_price.py
+    bash host/btc.sh
 
     # 只抓一次
-    python3 host/btc_price.py --once
+    bash host/btc.sh --once
 
     # 指定串口 / 刷新间隔 / 币种法币
-    python3 host/btc_price.py --port /dev/cu.usbserial-21120 --interval 3 --currency cny
+    bash host/btc.sh --port /dev/cu.usbserial-21120 --interval 3 --currency cny
 
     # 手动指定价格（网络不通时用，发一次）
-    python3 host/btc_price.py --price 68421.35
+    bash host/btc.sh --price 68421.35
 
     # 发固定测试串（验证数码管硬件，不抓价格）
-    python3 host/btc_price.py --test 12345678
+    bash host/btc.sh --test 12345678
 
-依赖：pip install pyserial
+注意：不要直接 `python3 host/btc_price.py`。本项目 pyserial 装在 WorkBuddy 自带的 Python 里，
+      系统 python3 没有，直接跑会报 No module named serial。用 btc.sh 启动器即可，它会自动
+      定位带 pyserial 的解释器（版本目录用通配符，Python 升级后仍有效）。
+
+依赖：pyserial（装到实际使用的那个 Python；本项目已装在 WorkBuddy Python 3.13.12）
 数据源：多个公开 API 依次尝试，任一成功即用（境内网络通常 Coinbase/Binance 可达，
         不通时脚本会报错并提示用 --price 手动指定）。
 """

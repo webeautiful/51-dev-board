@@ -32,6 +32,17 @@ git --version                   # 应显示 git 2.x
 > `No module named stcgal`。如需确认，执行 `head -1 "$(which stcgal)"` 可看到它绑定的解释器路径。  
 > 同理，单独验证 pyserial 时也要用安装时的那个解释器；一般不必单独验证，`stcgal --version` 能跑  
 > 就说明依赖齐全。
+>
+> **抓价脚本也踩同一个坑**：`host/btc_price.py` 依赖 pyserial，而本机 pyserial 装在 **WorkBuddy 自带的
+> Python**（`~/.workbuddy/binaries/python/versions/3.13.12/bin/python3`）里，系统 python3 没有。  
+> 所以不要直接敲 `python3 host/btc_price.py`（会报 `No module named serial`），一律用启动器：
+>
+> ```
+> bash host/btc.sh --price 68421     # 启动器自动找带 pyserial 的解释器
+> ```
+>
+> `host/btc.sh` 依次尝试 `~/.workbuddy/binaries/python/versions/*/bin/python3`（通配符，Python 升级后仍有效）
+> 和当前 `python3`，选中第一个能 `import serial` 的来执行。换电脑后若两边都没有 pyserial，先按 2.5 装。
 
 ## 2. 安装步骤（新电脑按顺序执行）
 

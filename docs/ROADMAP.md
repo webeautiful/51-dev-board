@@ -163,17 +163,21 @@ USB 串口 9600 发 ASCII，如 "68421.35\n"
 
 **文件**：
 - 固件：`firmware/btc_price.c`（`make flash TARGET=btc_price`）
-- 电脑端：`host/btc_price.py`
+- 电脑端：`host/btc_price.py`，用启动器 `host/btc.sh` 调用（自动找带 pyserial 的 Python）
 - 诊断工具：`firmware/seg7_test.c`（不依赖串口，上电交替测试共阴/共阳极性，用于排查数码管不亮）
 
 **用法**：
 ```bash
-python3 host/btc_price.py                # 实时刷新（默认 5 秒）
-python3 host/btc_price.py --once         # 只发一次
-python3 host/btc_price.py --currency cny # 显示人民币
-python3 host/btc_price.py --price 68421  # 手动指定（网络不通时）
-python3 host/btc_price.py --test 12345678 # 固定串测硬件
+bash host/btc.sh                       # 实时刷新（默认 5 秒）
+bash host/btc.sh --once                # 只发一次
+bash host/btc.sh --currency cny        # 显示人民币
+bash host/btc.sh --price 68421         # 手动指定（网络不通时）
+bash host/btc.sh --test 12345678       # 固定串测硬件
 ```
+
+> 一律用 `bash host/btc.sh`，不要直接敲 `python3 host/btc_price.py`——本项目 pyserial 装在
+> WorkBuddy 自带的 Python 里，系统 python3 没有，会报 `No module named serial`。启动器用通配符
+> 定位该解释器，Python 升级后仍有效。原因详见 `docs/SOFTWARE.md`。
 
 **串口协议**：电脑发 ASCII 字符串 + `\n`；数字转段码，`.` 合并到前一位小数点，最多 8 位。
 

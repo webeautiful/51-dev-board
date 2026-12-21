@@ -41,12 +41,16 @@
 
 **比特币价格显示器**（实验 16，已做）用法：
 ```bash
-make flash TARGET=btc_price                 # 先烧固件到板子
-python3 host/btc_price.py                    # 电脑端抓价并持续刷新
-python3 host/btc_price.py --once             # 只发一次
-python3 host/btc_price.py --price 68421      # 网络不通时手动指定
-python3 host/btc_price.py --test 12345678    # 固定串测硬件
+make flash TARGET=btc_price            # 先烧固件到板子
+bash host/btc.sh                       # 电脑端抓价并持续刷新
+bash host/btc.sh --once                # 只发一次
+bash host/btc.sh --price 68421         # 网络不通时手动指定
+bash host/btc.sh --test 12345678       # 固定串测硬件
 ```
+
+> `btc.sh` 是启动器：它自动找到装了 `pyserial` 的 Python 再运行脚本，不用管终端里 `python3` 指向谁。
+> 本项目里 `pyserial` 装在 WorkBuddy 自带的 Python 中，直接敲 `python3 host/btc_price.py` 会报
+> `No module named serial`。详见 `docs/SOFTWARE.md`。
 
 ## 一句话速查
 
