@@ -93,6 +93,8 @@ repo:
 
 onboard:
   leds: "P1, active-low (verified)"
+  led_colors: "LED1-8 = 红黄绿蓝红黄绿蓝 (从左到右, user-confirmed)"
+  led_color_note: "颜色硬件固定, 程序只控制亮灭; LED编号与P1口位对应未逐一验证"
   lcd1602: "data P0, control P2"
   serial: "P3.0/P3.1 via CH340"
   keypad_4x4: "P3 (need schematic)"
