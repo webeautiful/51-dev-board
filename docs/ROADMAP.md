@@ -213,6 +213,7 @@ bash host/btc.sh --proxy               # 仅当你的网络必须走代理时才
 - **数码管全灭怎么查**：先用 `seg7_test.c`（不碰串口）确认极性；再用 `btc_price.c` 上电自检显示 `88888888`，能显示说明硬件对、问题在串口接收。已实测这条链路全部打通。
 - **数据源**：首选**百度财经** JSON 接口（从页面 JS 扒出的非公开接口，取 `Result.cur.price`，`code=BTCUSD`/`BTCCNY`，USD/CNY 都有），解析靠字段不靠正则，比网页稳定；失败自动切**币搜网** `fangyidian.com` 兜底。海外交易所 API 国内不可达，已删除。百度接口若改版失效，币搜网仍在。诊断用 `bash host/btc.sh --diagnose`。
 - **网络抖动导致单次抓价失败**：偶发的 `Connection refused` / 超时属正常抖动，脚本会打印失败原因、**保留数码管当前价格并在下个周期自动重试**，不再像以前那样直接退出。
+- **USB 掉线（`write failed: [Errno 6] Device not configured`）**：macOS 上 USB 串口偶发重枚举（显示器休眠后的总线电源管理、CH340 不稳等都会触发），旧 fd 立刻失效。实测证据：`/dev/cu.usbserial-21120` 节点时间戳变成掉线后重新创建的时间，`pmset -g` 的 Kernel Assertions 里 `com.apple.usb.externaldevice.*  owner=USB2.0-Serial` 出现新的 `creat` 时间。脚本已加 `reopen_serial()`：捕获写入异常 → 关旧连接 → 轮询等节点重新出现（最多 20s）→ 重开 → **补发本帧**，程序不退出。重连会触发一次 DTR 复位，数码管短暂闪一次 `88888888`，属正常。若想减少掉线，可用 `caffeinate -d -i bash host/btc.sh` 启动（阻止显示器/系统空闲睡眠）；本机 `pmset` 已是 `sleep 0`（整机不自动睡眠）、`displaysleep 10`。
   - **代理坑**：很多环境有失效的代理变量（如 `HTTP_PROXY=127.0.0.1:xxxx`），urllib 默认会读它导致全部超时。脚本默认**绕过系统代理**；若你的网络确实需要代理才加 `--proxy`。判断是否代理问题：`curl --noproxy '*' https://www.baidu.com` 能通但脚本超时，就是代理的锅。
   - 长时间不通时用 `--price` 手动指定；加 `--verbose` 可打印每次请求的 URL。
 
