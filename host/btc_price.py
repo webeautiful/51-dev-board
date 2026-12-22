@@ -166,6 +166,29 @@ def write_text(ser, text):
     ser.flush()
 
 
+def reopen_serial(ser, port, timeout=20):
+    """USB 掉线后重新打开串口。
+
+    macOS 上 USB 串口设备重枚举时，旧 fd 会失效，write 报
+    [Errno 6] Device not configured。此时要关掉旧连接，等 /dev/cu.*
+    节点重新出现（通常几秒）再开。注意 open_serial() 会触发一次
+    DTR 复位，数码管会短暂闪一次 88888888，属正常现象。
+    """
+    try:
+        ser.close()
+    except Exception:
+        pass
+    deadline = time.monotonic() + timeout
+    last_err = None
+    while time.monotonic() < deadline:
+        try:
+            return open_serial(port)
+        except Exception as e:
+            last_err = e
+            time.sleep(1.0)
+    raise RuntimeError(f"串口 {port} 在 {timeout}s 内未恢复: {last_err}")
+
+
 def send_once(port, text):
     """单次发送（--test / --price）：开 → 发 → 关。"""
     ser = open_serial(port)
@@ -222,8 +245,12 @@ def main():
     try:
         ser = open_serial(args.port)
     except Exception as e:
-        print(f"串口打开失败: {e}", file=sys.stderr)
-        return 1
+        print(f"串口打开失败（{e}），等待设备枚举…", file=sys.stderr)
+        try:
+            ser = reopen_serial(None, args.port)
+        except Exception as e2:
+            print(f"串口打开失败: {e2}", file=sys.stderr)
+            return 1
 
     try:
         while True:
@@ -240,8 +267,16 @@ def main():
                 write_text(ser, text)
                 print(f"[{time.strftime('%H:%M:%S')}] {symbol}{price:,.2f}  →  数码管: {text}  ({status})")
             except Exception as e:
-                print(f"串口发送失败: {e}", file=sys.stderr)
-                return 1
+                # USB 掉线/重枚举会让旧 fd 失效（Errno 6 Device not configured）：
+                # 等节点回来重开串口，再把这一帧补发，不退出程序
+                print(f"[{time.strftime('%H:%M:%S')}] 串口写入失败（{e}），等待 USB 重新枚举…", file=sys.stderr)
+                try:
+                    ser = reopen_serial(ser, args.port)
+                    write_text(ser, text)
+                    print(f"[{time.strftime('%H:%M:%S')}] 串口已恢复，补发: {text}", file=sys.stderr)
+                except Exception as e2:
+                    print(f"串口重连失败: {e2}", file=sys.stderr)
+                    return 1
             if args.once:
                 return 0
             time.sleep(args.interval)
