@@ -170,7 +170,7 @@ DS18B20 测温 + 液晶显示 + 超过阈值蜂鸣器报警。
 **架构**：
 
 ```
-百度财经 JSON 接口（首选）/ 币搜网网页（备用），均国内可直连
+blockchain.info/ticker（首选）/ 币搜网网页（备用）
         ↓ Python 抓价（host/btc_price.py）
 USB 串口 9600 发 ASCII，如 "68421.35\n"
         ↓ UART 中断接收
@@ -191,14 +191,14 @@ bash host/btc.sh --once                # 只发一次
 bash host/btc.sh --currency cny        # 显示人民币
 bash host/btc.sh --price 68421         # 手动指定（网络不通时）
 bash host/btc.sh --test 12345678       # 固定串测硬件
-bash host/btc.sh --diagnose            # 抓不到价时，测试国内行情源连通性
+bash host/btc.sh --diagnose            # 抓不到价时，测试行情源连通性
 bash host/btc.sh --proxy               # 仅当你的网络必须走代理时才加
 ```
 
 > 一律用 `bash host/btc.sh`，不要直接敲 `python3 host/btc_price.py`——本项目 pyserial 装在  
 > WorkBuddy 自带的 Python 里，系统 python3 没有，会报 `No module named serial`。启动器用通配符  
 > 定位该解释器，Python 升级后仍有效。原因详见 `docs/SOFTWARE.md`。  
-> 抓价首选**百度财经** JSON 报价接口（`finance.pae.baidu.com/vapi/v1/getquotation`，字段稳定），
+> 抓价首选**blockchain.info/ticker**（公开 JSON，取 `USD`/`CNY` 的 `last` 字段），
 > 失败自动切**币搜网**网页源兜底；都**绕过系统代理**——很多环境的代理变量是失效的，
 > urllib 默认读它会导致所有源超时；若你的网络确实需要代理，加 `--proxy`。
 
@@ -211,7 +211,7 @@ bash host/btc.sh --proxy               # 仅当你的网络必须走代理时才
 - **DTR 自动复位**：电脑端打开串口的瞬间，板子的自动下载电路会复位芯片，第一帧会丢。脚本 `open_serial()` 里已置 `dtr/rts = False` 并等 0.4 秒再发。
 - **刷新时闪 `88888888`**：根因是每轮刷新都重新 `open()` 串口 → 每轮触发一次 DTR 复位 → 固件重新初始化 `disp[]` 为上电自检值 `88888888`。现已改为持续刷新期间**串口只打开一次**，循环内只 `write_text()` 复用同一连接（不碰 DTR/RTS），自检只在真正上电/复位时出现一次。若手动重启脚本，仍会看到一次自检，属正常现象。
 - **数码管全灭怎么查**：先用 `seg7_test.c`（不碰串口）确认极性；再用 `btc_price.c` 上电自检显示 `88888888`，能显示说明硬件对、问题在串口接收。已实测这条链路全部打通。
-- **数据源**：首选**百度财经** JSON 接口（从页面 JS 扒出的非公开接口，取 `Result.cur.price`，`code=BTCUSD`/`BTCCNY`，USD/CNY 都有），解析靠字段不靠正则，比网页稳定；失败自动切**币搜网** `fangyidian.com` 兜底。海外交易所 API 国内不可达，已删除。百度接口若改版失效，币搜网仍在。诊断用 `bash host/btc.sh --diagnose`。
+- **数据源**：首选 **blockchain.info/ticker**（公开 JSON 行情，一次返回全部法币，取 `d["USD"]["last"]` / `d["CNY"]["last"]`）；失败自动切**币搜网** `fangyidian.com` 兜底。百度财经网页背后的非公开接口（`finance.pae.baidu.com/vapi/v1/getquotation`，参数从页面 JS 扒出）间歇性不可用，已移除；海外交易所 API 国内不可达，此前已删除。诊断用 `bash host/btc.sh --diagnose`。
 - **网络抖动导致单次抓价失败**：偶发的 `Connection refused` / 超时属正常抖动，脚本会打印失败原因、**保留数码管当前价格并在下个周期自动重试**，不再像以前那样直接退出。
 - **USB 掉线（`write failed: [Errno 6] Device not configured`）**：macOS 上 USB 串口偶发重枚举（显示器休眠后的总线电源管理、CH340 不稳等都会触发），旧 fd 立刻失效。实测证据：`/dev/cu.usbserial-21120` 节点时间戳变成掉线后重新创建的时间，`pmset -g` 的 Kernel Assertions 里 `com.apple.usb.externaldevice.*  owner=USB2.0-Serial` 出现新的 `creat` 时间。脚本已加 `reopen_serial()`：捕获写入异常 → 关旧连接 → 轮询等节点重新出现（最多 20s）→ 重开 → **补发本帧**，程序不退出。重连会触发一次 DTR 复位，数码管短暂闪一次 `88888888`，属正常。若想减少掉线，可用 `caffeinate -d -i bash host/btc.sh` 启动（阻止显示器/系统空闲睡眠）；本机 `pmset` 已是 `sleep 0`（整机不自动睡眠）、`displaysleep 10`。
   - **代理坑**：很多环境有失效的代理变量（如 `HTTP_PROXY=127.0.0.1:xxxx`），urllib 默认会读它导致全部超时。脚本默认**绕过系统代理**；若你的网络确实需要代理才加 `--proxy`。判断是否代理问题：`curl --noproxy '*' https://www.baidu.com` 能通但脚本超时，就是代理的锅。

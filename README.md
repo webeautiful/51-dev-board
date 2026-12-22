@@ -46,7 +46,7 @@ bash host/btc.sh                       # 电脑端抓价并持续刷新
 bash host/btc.sh --once                # 只发一次
 bash host/btc.sh --price 68421         # 网络不通时手动指定
 bash host/btc.sh --test 12345678       # 固定串测硬件
-bash host/btc.sh --diagnose            # 抓不到价时，测试国内行情源连通性
+bash host/btc.sh --diagnose            # 抓不到价时，测试行情源连通性
 bash host/btc.sh --proxy               # 仅当网络必须走代理时才加
 ```
 

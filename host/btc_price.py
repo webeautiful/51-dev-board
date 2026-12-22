@@ -23,10 +23,10 @@
       定位带 pyserial 的解释器（版本目录用通配符，Python 升级后仍有效）。
 
 依赖：pyserial（装到实际使用的那个 Python；本项目已装在 WorkBuddy Python 3.13.12）
-数据源：两个国内可直连的源，按序尝试——
-        ① 百度财经 finance.pae.baidu.com 的 JSON 报价接口（首选，字段稳定，USD/CNY 都有）；
+数据源：按序尝试——
+        ① blockchain.info/ticker（首选，公开 JSON，USD/CNY 都有，取 last 字段）；
         ② 币搜网 fangyidian.com 网页源（备用，HTML 正则解析）。
-        海外交易所 API 国内不可达，已移除。默认绕过系统代理（很多环境有失效代理
+        百度财经非公开接口间歇性不可用，已移除。默认绕过系统代理（很多环境有失效代理
         变量会导致全部超时）；若你的网络必须走代理，加 --proxy。
         网络抖动导致单次抓价失败时，保留数码管当前显示并自动重试，不会退出程序。
         排查用 `bash host/btc.sh --diagnose`，或 --price 手动指定。
@@ -58,33 +58,28 @@ def _get(url, timeout):
         return r.read().decode("utf-8", "ignore")
 
 
-# 数据源（只用国内可直连的）：
-#   1) 百度财经：网页背后的 JSON 报价接口，字段稳定，首选。
-#      code=BTCUSD / BTCCNY，取 Result.cur.price；接口参数从页面 JS 里扒出来的，
-#      属非公开接口，百度若改版可能失效，故保留源 2 兜底。
+# 数据源：
+#   1) blockchain.info/ticker：公开 JSON 行情，字段稳定，首选。
+#      一次返回全部法币，取 d["USD"/"CNY"]["last"]。
 #   2) 币搜网：HTML 页面正则抠价格，备用。
-# 海外交易所 API 国内不可达，已移除。
-BAIDU_QUOTE = ("https://finance.pae.baidu.com/vapi/v1/getquotation"
-               "?srcid=5353&all=1&code={code}&query={code}&eprop=min"
-               "&financeType=foreign&group=huilv_minute&need_reverse_real=1")
+# 百度财经网页背后的非公开接口已停用并移除（间歇性不可用）。
+BLOCKCHAIN_TICKER = "https://blockchain.info/ticker"
 FANGYIDIAN = "https://www.fangyidian.com/bt/btc{cur}"
 _PRICE_RE = r'class="latest-price"[^>]*>\s*[¥$]?\s*([\d,]+\.\d{2})'
 
 
-def _try_baidu(cur, timeout, verbose):
-    """百度财经 JSON 接口：Result.cur.price"""
-    code = "BTCUSD" if cur == "usd" else "BTCCNY"
-    url = BAIDU_QUOTE.format(code=code)
+def _try_blockchain(cur, timeout, verbose):
+    """blockchain.info/ticker：d[币种]["last"]"""
     if verbose:
-        print(f"  请求 {url}", file=sys.stderr)
-    raw = _get(url, timeout)
-    d = json.loads(raw)
-    if d.get("ResultCode") != 0:
-        raise ValueError(f"接口 ResultCode={d.get('ResultCode')}")
-    price = float(d["Result"]["cur"]["price"])
+        print(f"  请求 {BLOCKCHAIN_TICKER}", file=sys.stderr)
+    d = json.loads(_get(BLOCKCHAIN_TICKER, timeout))
+    key = cur.upper()
+    if key not in d:
+        raise ValueError(f"返回中无 {key}")
+    price = float(d[key]["last"])
     if price <= 0:
-        raise ValueError("接口返回空价格")
-    return price, "baidu: OK"
+        raise ValueError("返回空价格")
+    return price, "blockchain: OK"
 
 
 def _try_fangyidian(cur, timeout, verbose):
@@ -106,7 +101,7 @@ def fetch_price(currency="usd", timeout=8, verbose=False):
     """
     cur = currency.lower()
     tried = []
-    for name, fn in (("baidu", _try_baidu), ("fangyidian", _try_fangyidian)):
+    for name, fn in (("blockchain", _try_blockchain), ("fangyidian", _try_fangyidian)):
         try:
             price, status = fn(cur, timeout, verbose)
             return price, status
@@ -116,10 +111,10 @@ def fetch_price(currency="usd", timeout=8, verbose=False):
 
 
 def diagnose():
-    """逐个测试国内源连通性，不发串口"""
-    print("测试国内行情源连通性（USD，已绕过失效代理）：")
+    """逐个测试行情源连通性，不发串口"""
+    print("测试行情源连通性（USD，已绕过失效代理）：")
     ok = 0
-    for name, fn in (("baidu", _try_baidu), ("fangyidian", _try_fangyidian)):
+    for name, fn in (("blockchain", _try_blockchain), ("fangyidian", _try_fangyidian)):
         try:
             price, status = fn("usd", timeout=8, verbose=False)
             ok += 1
