@@ -44,12 +44,12 @@ git --version                   # 应显示 git 2.x
 > `host/btc.sh` 依次尝试 `~/.workbuddy/binaries/python/versions/*/bin/python3`（通配符，Python 升级后仍有效）
 > 和当前 `python3`，选中第一个能 `import serial` 的来执行。换电脑后若两边都没有 pyserial，先按 2.5 装。
 >
-> **网络/代理坑**：抓价只用国内可直连的币搜网（海外交易所 API 国内不可达，已从代码中移除）。
+> **网络/代理坑**：抓价首选百度财经 JSON 接口、失败切币搜网兜底（海外交易所 API 国内不可达，已移除）。
 > 脚本默认**绕过系统代理**——因为某些环境（如本沙箱）有失效的代理变量 `HTTP_PROXY=127.0.0.1:xxxx`，
 > urllib 默认读取后所有请求都会超时。判断是否代理问题：`curl --noproxy '*' https://www.baidu.com`
 > 秒通、但脚本超时，基本就是代理的锅。若你的网络确实需要代理才能出网，加 `--proxy` 开启。
 > 偶发的 `Connection refused` / 超时属网络抖动，脚本会保留数码管当前显示并自动重试，不会退出。
-> `--diagnose` 可测试币搜网连通性。
+> `--diagnose` 可逐个测试国内行情源连通性。
 
 ## 2. 安装步骤（新电脑按顺序执行）
 
