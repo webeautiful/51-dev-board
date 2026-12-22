@@ -23,14 +23,17 @@
       定位带 pyserial 的解释器（版本目录用通配符，Python 升级后仍有效）。
 
 依赖：pyserial（装到实际使用的那个 Python；本项目已装在 WorkBuddy Python 3.13.12）
-数据源：只用币搜网（fangyidian.com，国内可直连的网页源，USD/CNY 都有）。
-        海外交易所 API 在国内不可达，已移除。默认绕过系统代理（很多环境有失效代理
+数据源：两个国内可直连的源，按序尝试——
+        ① 百度财经 finance.pae.baidu.com 的 JSON 报价接口（首选，字段稳定，USD/CNY 都有）；
+        ② 币搜网 fangyidian.com 网页源（备用，HTML 正则解析）。
+        海外交易所 API 国内不可达，已移除。默认绕过系统代理（很多环境有失效代理
         变量会导致全部超时）；若你的网络必须走代理，加 --proxy。
         网络抖动导致单次抓价失败时，保留数码管当前显示并自动重试，不会退出程序。
         排查用 `bash host/btc.sh --diagnose`，或 --price 手动指定。
 """
 
 import argparse
+import json
 import re
 import sys
 import time
@@ -55,41 +58,78 @@ def _get(url, timeout):
         return r.read().decode("utf-8", "ignore")
 
 
-# 唯一数据源：币搜网（国内可直连的网页源）。海外交易所 API 在国内不可达，已移除。
-# USD 页 /bt/btc，CNY 页 /bt/btc-cny；价格标记 <div class="latest-price">。
+# 数据源（只用国内可直连的）：
+#   1) 百度财经：网页背后的 JSON 报价接口，字段稳定，首选。
+#      code=BTCUSD / BTCCNY，取 Result.cur.price；接口参数从页面 JS 里扒出来的，
+#      属非公开接口，百度若改版可能失效，故保留源 2 兜底。
+#   2) 币搜网：HTML 页面正则抠价格，备用。
+# 海外交易所 API 国内不可达，已移除。
+BAIDU_QUOTE = ("https://finance.pae.baidu.com/vapi/v1/getquotation"
+               "?srcid=5353&all=1&code={code}&query={code}&eprop=min"
+               "&financeType=foreign&group=huilv_minute&need_reverse_real=1")
 FANGYIDIAN = "https://www.fangyidian.com/bt/btc{cur}"
 _PRICE_RE = r'class="latest-price"[^>]*>\s*[¥$]?\s*([\d,]+\.\d{2})'
 
 
+def _try_baidu(cur, timeout, verbose):
+    """百度财经 JSON 接口：Result.cur.price"""
+    code = "BTCUSD" if cur == "usd" else "BTCCNY"
+    url = BAIDU_QUOTE.format(code=code)
+    if verbose:
+        print(f"  请求 {url}", file=sys.stderr)
+    raw = _get(url, timeout)
+    d = json.loads(raw)
+    if d.get("ResultCode") != 0:
+        raise ValueError(f"接口 ResultCode={d.get('ResultCode')}")
+    price = float(d["Result"]["cur"]["price"])
+    if price <= 0:
+        raise ValueError("接口返回空价格")
+    return price, "baidu: OK"
+
+
+def _try_fangyidian(cur, timeout, verbose):
+    """币搜网 HTML 页面：<div class="latest-price">"""
+    url = FANGYIDIAN.format(cur="" if cur == "usd" else f"-{cur}")
+    if verbose:
+        print(f"  请求 {url}", file=sys.stderr)
+    html = _get(url, timeout)
+    m = re.search(_PRICE_RE, html)
+    if not m:
+        raise ValueError("页面未找到 latest-price 价格")
+    return float(m.group(1).replace(",", "")), "fangyidian: OK"
+
+
 def fetch_price(currency="usd", timeout=8, verbose=False):
-    """从币搜网抓价格，返回 (价格float 或 None, 状态说明字符串)。
+    """依次尝试国内源，返回 (价格float 或 None, 状态说明字符串)。
 
     不抛异常：网络抖动时由调用方决定重试还是退出。
     """
     cur = currency.lower()
-    url = FANGYIDIAN.format(cur="" if cur == "usd" else f"-{cur}")
-    if verbose:
-        print(f"  请求 {url}", file=sys.stderr)
-    try:
-        html = _get(url, timeout)
-        m = re.search(_PRICE_RE, html)
-        if not m:
-            raise ValueError("页面未找到 latest-price 价格")
-        return float(m.group(1).replace(",", "")), "fangyidian: OK"
-    except Exception as e:
-        return None, f"fangyidian: {type(e).__name__}: {str(e)[:70]}"
+    tried = []
+    for name, fn in (("baidu", _try_baidu), ("fangyidian", _try_fangyidian)):
+        try:
+            price, status = fn(cur, timeout, verbose)
+            return price, status
+        except Exception as e:
+            tried.append(f"{name}: {type(e).__name__}: {str(e)[:70]}")
+    return None, " / ".join(tried)
 
 
 def diagnose():
-    """测试币搜网连通性，不发串口"""
-    print("测试币搜网连通性（USD，已绕过失效代理）：")
-    price, status = fetch_price("usd", timeout=8)
-    if price is not None:
-        print(f"  [OK]   {status}  → ${price:,.2f}")
-        return 1
-    print(f"  [FAIL] {status}")
-    print("不通：检查网络；若必须用代理，加 --proxy；或 --price 手动指定。")
-    return 0
+    """逐个测试国内源连通性，不发串口"""
+    print("测试国内行情源连通性（USD，已绕过失效代理）：")
+    ok = 0
+    for name, fn in (("baidu", _try_baidu), ("fangyidian", _try_fangyidian)):
+        try:
+            price, status = fn("usd", timeout=8, verbose=False)
+            ok += 1
+            print(f"  [OK]   {status}  → ${price:,.2f}")
+        except Exception as e:
+            print(f"  [FAIL] {name}: {type(e).__name__}: {str(e)[:70]}")
+    print(f"\n{ok}/2 个源可用。")
+    if ok == 0:
+        print("全不通：检查网络；若必须用代理，加 --proxy；或 --price 手动指定。")
+    return ok
 
 
 def format_for_display(price):
@@ -143,7 +183,7 @@ def main():
     ap.add_argument("--once", action="store_true", help="只发一次就退出")
     ap.add_argument("--price", type=float, help="手动指定价格，跳过网络")
     ap.add_argument("--test", metavar="TEXT", help="发送固定字符串测试硬件，如 12345678")
-    ap.add_argument("--diagnose", action="store_true", help="测试币搜网连通性（不发串口）")
+    ap.add_argument("--diagnose", action="store_true", help="测试国内行情源连通性（不发串口）")
     ap.add_argument("--verbose", action="store_true", help="打印每次请求的 URL")
     ap.add_argument("--proxy", action="store_true", help="使用系统代理（默认绕过；仅在需要代理的网络才加）")
     args = ap.parse_args()
