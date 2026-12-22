@@ -3,7 +3,7 @@
 抓比特币价格 → 通过 USB 串口发给 51 开发板的数码管显示
 
 用法（用 btc.sh 启动器，自动找装了 pyserial 的 Python）：
-    # 抓实时价格并持续刷新（每 5 秒一次）
+    # 抓实时价格并持续刷新（每 10 秒一次）
     bash host/btc.sh
 
     # 只抓一次
@@ -196,7 +196,7 @@ def send_once(port, text):
 def main():
     ap = argparse.ArgumentParser(description="抓 BTC 价格发串口给 51 数码管")
     ap.add_argument("--port", default=DEFAULT_PORT, help=f"串口节点（默认 {DEFAULT_PORT}）")
-    ap.add_argument("--interval", type=float, default=5.0, help="刷新间隔秒数（默认 5）")
+    ap.add_argument("--interval", type=float, default=10.0, help="刷新间隔秒数（默认 10）")
     ap.add_argument("--currency", default="usd", choices=["usd", "cny"], help="法币（默认 usd）")
     ap.add_argument("--once", action="store_true", help="只发一次就退出")
     ap.add_argument("--price", type=float, help="手动指定价格，跳过网络")
